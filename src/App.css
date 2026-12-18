@@ -292,6 +292,17 @@ body {
   margin-top: 20px;
 }
 
+.dashboard .location-feedback p {
+  max-width: 600px;
+  margin-top: 12px;
+  color: #ddd;
+  line-height: 1.5;
+}
+
+.location-feedback a {
+  color: #c4b5fd;
+}
+
 .loading-message {
   color: #a78bfa;
   margin-top: 20px;
