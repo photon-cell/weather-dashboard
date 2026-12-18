@@ -11,16 +11,27 @@ import {
 } from "./services/weatherService";
 import "./App.css";
 
+const locationErrorMessages = {
+  insecure: "Location requires HTTPS. Open this site over HTTPS and try again.",
+  unsupported: "This browser does not support location detection.",
+  embedded: "Location is unavailable in this preview.",
+  denied: "Location access was denied. Allow it in your browser's site settings and try My Location again.",
+  timeout: "Finding your location took too long. Try My Location again.",
+  unavailable: "We couldn't find your location. Check that location services are on and try again.",
+};
+
 function App() {
   const [weather, setWeather] = useState(null);
   const [forecast, setForecast] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [locationError, setLocationError] = useState("");
 
   const handleSearch = useCallback(async (city) => {
     try {
       setLoading(true);
       setError("");
+      setLocationError("");
 
       const [weatherData, forecastData] = await Promise.all([
         getCurrentWeather(city),
@@ -37,18 +48,37 @@ function App() {
   }, []);
 
   async function handleLocation() {
+    setError("");
+    setLocationError("");
+    const isEmbedded = window.self !== window.top;
+
+    if (!window.isSecureContext) {
+      setLocationError(
+        isEmbedded && window.location.protocol === "https:" ? "embedded" : "insecure"
+      );
+      return;
+    }
+
     if (!navigator.geolocation) {
-      setError("Your browser does not support location detection.");
+      setLocationError(isEmbedded ? "embedded" : "unsupported");
       return;
     }
 
     try {
       setLoading(true);
-      setError("");
 
       const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject);
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
+      }).catch((err) => {
+        if (err.code === 1) {
+          setLocationError(isEmbedded ? "embedded" : "denied");
+        } else {
+          setLocationError(err.code === 3 ? "timeout" : "unavailable");
+        }
+        return null;
       });
+
+      if (!position) return;
 
       const { latitude, longitude } = position.coords;
 
@@ -60,11 +90,7 @@ function App() {
       setWeather(weatherData);
       setForecast(forecastData);
     } catch (err) {
-      setError(
-        err.code === 1
-          ? "Location permission denied. Please allow location access."
-          : err.message || "Unable to detect your location."
-      );
+      setError(err.message || "Unable to load weather for your location.");
     } finally {
       setLoading(false);
     }
@@ -111,6 +137,23 @@ function App() {
         <p>Your weather, at a glance.</p>
 
         <SearchBar onSearch={handleSearch} loading={loading} />
+
+        <div className="location-feedback" role="status">
+          {locationError && (
+            <p>
+              {locationErrorMessages[locationError]}{" "}
+              {locationError === "embedded" && (
+                <>
+                  <a href={window.location.href} target="_blank" rel="noopener noreferrer">
+                    Open the dashboard in a new tab
+                  </a>{" "}
+                  and try My Location there.{" "}
+                </>
+              )}
+              You can also search by city.
+            </p>
+          )}
+        </div>
 
         {error && <p className="error-message">{error}</p>}
         {loading && <p className="loading-message">Loading weather...</p>}
